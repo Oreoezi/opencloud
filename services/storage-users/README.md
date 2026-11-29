@@ -16,10 +16,6 @@ metadata, and copy all blobs (including trash and revisions) while preserving
 their relative keys. Verify the copies before switching. Objects are not moved
 automatically and there is no fallback to the old keys. Keep the local metadata.
 
-The REVA changes and driver tests are vendored; preserve them when re-vendoring.
-Run driver tests with
-`go test github.com/opencloud-eu/reva/v3/pkg/storage/fs/decomposeds3/blobstore`.
-
 ## Legacy storage drivers
 
 The deprecated `STORAGE_USERS_DRIVER=ocis` and `STORAGE_USERS_DRIVER=s3ng` settings use the `decomposed` and `decomposeds3` drivers respectively, with the legacy metadata prefix (`user.ocis.` on Linux, `ocis.` on FreeBSD). This prefix takes precedence over `OC_METADATA_PREFIX` for these aliases. The legacy `STORAGE_SYSTEM_DRIVER=ocis` setting is treated similarly.

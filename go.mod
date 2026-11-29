@@ -394,6 +394,9 @@ require (
 	sigs.k8s.io/yaml v1.6.0 // indirect
 )
 
+// Use the S3-prefix driver until it is available in an upstream REVA release.
+replace github.com/opencloud-eu/reva/v3 => github.com/Oreoezi/reva/v3 v3.0.0-20261129215241-314097f14b41
+
 replace github.com/studio-b12/gowebdav => github.com/kobergj/gowebdav v0.0.0-20250102091030-aa65266db202
 
 replace github.com/unrolled/secure => github.com/opencloud-eu/secure v0.0.0-20260312082735-b6f5cb2244e4
