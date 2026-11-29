@@ -181,22 +181,26 @@ func (bs *Blobstore) List() ([]*node.Node, error) {
 			err = oi.Err
 			continue
 		}
-		key, ok := strings.CutPrefix(oi.Key, bs.prefix)
-		if !ok || strings.HasSuffix(key, "/") {
-			continue
+		if n := parseBlobKey(oi.Key, bs.prefix); n != nil {
+			ids = append(ids, n)
 		}
-		spaceid, blobid, ok := strings.Cut(key, "/")
-		if !ok || spaceid == "" || blobid == "" {
-			continue
-		}
-		ids = append(ids, &node.Node{
-			BaseNode: node.BaseNode{
-				SpaceID: strings.ReplaceAll(spaceid, "/", ""),
-			},
-			BlobID: strings.ReplaceAll(blobid, "/", ""),
-		})
 	}
 	return ids, err
+}
+
+func parseBlobKey(key, prefix string) *node.Node {
+	key, ok := strings.CutPrefix(key, prefix)
+	if !ok || strings.HasSuffix(key, "/") {
+		return nil
+	}
+	spaceID, blobID, ok := strings.Cut(key, "/")
+	if !ok || spaceID == "" || blobID == "" {
+		return nil
+	}
+	return &node.Node{
+		BaseNode: node.BaseNode{SpaceID: spaceID},
+		BlobID:   strings.ReplaceAll(blobID, "/", ""),
+	}
 }
 
 func (bs *Blobstore) Path(node *node.Node) string {

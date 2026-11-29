@@ -4,46 +4,21 @@ Purpose and description to be added
 
 ## S3 object-key prefix
 
-The `decomposeds3` driver accepts `STORAGE_USERS_DECOMPOSEDS3_PREFIX` (YAML:
-`drivers.decomposeds3.prefix`) to keep blobs in a dedicated namespace within a
-shared S3 bucket. For example, `opencloud/` stores each blob at
-`opencloud/<space-id>/<pathified-blob-id>` instead of at the bucket root.
-Uploads, downloads, deletes, blob listings, and the `blobstore` CLI use the same
-prefix. Listings are restricted to that namespace, including when used for
-blobstore maintenance.
+Set `STORAGE_USERS_DECOMPOSEDS3_PREFIX=opencloud/` (YAML:
+`drivers.decomposeds3.prefix`) to store blobs under
+`opencloud/<space-id>/<pathified-blob-id>`. All S3 operations and the blobstore CLI
+use this prefix. Empty keeps the existing layout; trailing slashes are optional
+and nested prefixes are supported. Do not use absolute paths, empty/dot segments,
+backslashes, or NUL. This is unrelated to `OC_METADATA_PREFIX`.
 
-The default is empty and preserves existing object keys. A trailing slash is
-optional; `opencloud` and `opencloud/` both select `opencloud/`. Nested prefixes
-such as `services/opencloud/` are supported. Prefixes must be relative paths
-without empty, `.` or `..` segments, backslashes, or NUL characters. This setting
-is unrelated to `OC_METADATA_PREFIX`, which names local metadata attributes.
+**Migrate existing blobs before enabling a prefix.** Stop writes, back up local
+metadata, and copy all blobs (including trash and revisions) while preserving
+their relative keys. Verify the copies before switching. Objects are not moved
+automatically and there is no fallback to the old keys. Keep the local metadata.
 
-**Changing this setting does not migrate existing data.** Stop writes, back up
-the local metadata, and copy all existing blobs (including revisions and trash)
-under the new prefix while preserving their relative keys. Verify the copies
-before changing the configuration, then verify downloads and new uploads before
-removing the old objects. There is no fallback to unprefixed objects. Keep the
-local metadata: the prefix only affects S3 blob keys.
-
-### Testing prefix support
-
-Run the unit tests with `go test ./services/storage-users/...`. The optional S3
-integration test also checks multipart streaming and namespace isolation against
-a real S3-compatible server:
-
-```sh
-OPENCLOUD_TEST_S3_ENDPOINT=http://127.0.0.1:9000 \
-OPENCLOUD_TEST_S3_ACCESS_KEY=your-test-access-key \
-OPENCLOUD_TEST_S3_SECRET_KEY=your-test-secret-key \
-go test -v ./services/storage-users/pkg/command -run '^TestS3BlobstorePrefixIntegration$'
-```
-
-Use a disposable test server. The test creates randomly named buckets and removes
-them afterward; the credentials need permission to create and delete buckets.
-
-This fork currently carries the driver changes in
-`vendor/github.com/opencloud-eu/reva/v3/pkg/storage/fs/decomposeds3`. Preserve those
-changes when re-vendoring until the dependency itself includes prefix support.
+The REVA changes and driver tests are vendored; preserve them when re-vendoring.
+Run driver tests with
+`go test github.com/opencloud-eu/reva/v3/pkg/storage/fs/decomposeds3/blobstore`.
 
 ## Legacy storage drivers
 

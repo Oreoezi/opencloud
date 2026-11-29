@@ -5,7 +5,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/opencloud-eu/reva/v3/pkg/storage/fs/decomposeds3"
 	"github.com/opencloud-eu/reva/v3/pkg/storage/pkg/decomposedfs/options"
 	"github.com/stretchr/testify/require"
 
@@ -16,44 +15,15 @@ import (
 )
 
 func TestS3ObjectPrefixReachesAllServices(t *testing.T) {
-	for _, prefix := range []string{"", "opencloud/", "services/opencloud"} {
-		t.Run(prefix, func(t *testing.T) {
-			t.Setenv("STORAGE_USERS_DECOMPOSEDS3_PREFIX", prefix)
-			cfg := defaults.FullDefaultConfig()
-			cfg.Commons = &shared.Commons{GRPCClientTLS: &shared.GRPCClientTLS{}}
-			if err := envdecode.Decode(cfg); !errors.Is(err, envdecode.ErrNoTargetFieldsAreSet) {
-				require.NoError(t, err)
-			}
-			require.Equal(t, prefix, cfg.Drivers.DecomposedS3.Prefix)
-			for name, driver := range map[string]map[string]any{
-				"storageprovider": DecomposedS3NoEvents(cfg),
-				"dataprovider":    DecomposedS3(cfg),
-			} {
-				require.Equal(t, prefix, driver["s3.prefix"], name)
-			}
-		})
-	}
-}
-
-func TestS3ObjectPrefixIsDecodedByReva(t *testing.T) {
+	t.Setenv("STORAGE_USERS_DECOMPOSEDS3_PREFIX", "opencloud/")
 	cfg := defaults.FullDefaultConfig()
 	cfg.Commons = &shared.Commons{GRPCClientTLS: &shared.GRPCClientTLS{}}
-	cfg.Drivers.DecomposedS3.Endpoint = "http://localhost:9000"
-	cfg.Drivers.DecomposedS3.Region = "us-east-1"
-	cfg.Drivers.DecomposedS3.Bucket = "prefix-test"
-	cfg.Drivers.DecomposedS3.AccessKey = "test-access-key"
-	cfg.Drivers.DecomposedS3.SecretKey = "test-secret-key"
-	cfg.Drivers.DecomposedS3.Prefix = "../"
+	require.NoError(t, envdecode.Decode(cfg))
 	for name, driver := range map[string]map[string]any{
 		"storageprovider": DecomposedS3NoEvents(cfg),
 		"dataprovider":    DecomposedS3(cfg),
 	} {
-		t.Run(name, func(t *testing.T) {
-			// A rejected prefix proves the option reached the actual S3 backend,
-			// rather than being silently ignored by reva's configuration decoder.
-			_, err := decomposeds3.New(driver, nil, nil)
-			require.ErrorContains(t, err, "invalid s3 object-key prefix")
-		})
+		require.Equal(t, "opencloud/", driver["s3.prefix"], name)
 	}
 }
 

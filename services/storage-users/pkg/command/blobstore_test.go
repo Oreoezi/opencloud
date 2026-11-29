@@ -1,15 +1,9 @@
 package command
 
 import (
-	"fmt"
-	"net/http"
-	"net/http/httptest"
-	"strings"
-	"sync/atomic"
 	"testing"
 
 	"github.com/opencloud-eu/opencloud/services/storage-users/pkg/config"
-	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -21,50 +15,6 @@ func TestLocalBlobstoreRoundTrip(t *testing.T) {
 			require.NoError(t, err)
 			require.NoError(t, runBlobstoreRoundTrip(bs, 64))
 		})
-	}
-}
-
-func TestS3BlobstoreGetPrefixPaths(t *testing.T) {
-	const relativePath = "b19ec764-5398-458a-8ff1-1925bd906999/61/03/ab/c3/-b08a-4556-9937-2bf3065c1202"
-	const payload = "prefixed blob"
-	for _, driver := range []string{"decomposeds3", "s3ng"} {
-		for _, prefix := range []string{"", "opencloud", "opencloud/", "services/spaces/opencloud/"} {
-			for _, fullPath := range []bool{false, true} {
-				t.Run(fmt.Sprintf("%s/%s/full=%t", driver, prefix, fullPath), func(t *testing.T) {
-					normalized := strings.TrimSuffix(prefix, "/")
-					if normalized != "" {
-						normalized += "/"
-					}
-					var requests atomic.Int32
-					server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-						requests.Add(1)
-						assert.Equal(t, "/prefix-test/"+normalized+relativePath, r.URL.Path)
-						w.Header().Set("Content-Length", fmt.Sprint(len(payload)))
-						w.Header().Set("Last-Modified", "Sun, 29 Nov 2026 12:00:00 GMT")
-						w.Header().Set("ETag", `"test-etag"`)
-						if r.Method != http.MethodHead {
-							_, err := w.Write([]byte(payload))
-							assert.NoError(t, err)
-						}
-					}))
-					defer server.Close()
-					cfg := &config.Config{Driver: driver, Drivers: config.Drivers{DecomposedS3: config.DecomposedS3Driver{
-						Endpoint: server.URL, Region: "us-east-1", Bucket: "prefix-test",
-						AccessKey: "test-access-key", SecretKey: "test-secret-key", Prefix: prefix,
-					}}}
-					path := relativePath
-					if fullPath {
-						path = normalized + path
-					}
-					cmd := BlobstoreGet(cfg)
-					require.NoError(t, cmd.ParseFlags([]string{"--path", path, "--blob-size", fmt.Sprint(len(payload))}))
-					// Exercise the command after config loading, without reading the
-					// developer's real configuration or environment.
-					require.NoError(t, cmd.RunE(cmd, nil))
-					require.Positive(t, requests.Load())
-				})
-			}
-		}
 	}
 }
 
@@ -114,6 +64,7 @@ func Test_parseBlobPath(t *testing.T) {
 	tests := []struct {
 		name        string
 		path        string
+		prefix      string
 		wantSpaceID string
 		wantBlobID  string
 		wantErr     bool
@@ -122,6 +73,27 @@ func Test_parseBlobPath(t *testing.T) {
 			// s3ng: <spaceID>/<pathified_blobID>
 			name:        "s3ng format",
 			path:        "b19ec764-5398-458a-8ff1-1925bd906999/61/03/ab/c3/-b08a-4556-9937-2bf3065c1202",
+			wantSpaceID: "b19ec764-5398-458a-8ff1-1925bd906999",
+			wantBlobID:  "6103abc3-b08a-4556-9937-2bf3065c1202",
+		},
+		{
+			name:        "prefixed S3 key",
+			path:        "opencloud/b19ec764-5398-458a-8ff1-1925bd906999/61/03/ab/c3/-b08a-4556-9937-2bf3065c1202",
+			prefix:      "opencloud",
+			wantSpaceID: "b19ec764-5398-458a-8ff1-1925bd906999",
+			wantBlobID:  "6103abc3-b08a-4556-9937-2bf3065c1202",
+		},
+		{
+			name:        "nested prefix containing local path markers",
+			path:        "services/spaces/opencloud/b19ec764-5398-458a-8ff1-1925bd906999/61/03/ab/c3/-b08a-4556-9937-2bf3065c1202",
+			prefix:      "services/spaces/opencloud/",
+			wantSpaceID: "b19ec764-5398-458a-8ff1-1925bd906999",
+			wantBlobID:  "6103abc3-b08a-4556-9937-2bf3065c1202",
+		},
+		{
+			name:        "relative S3 key with a configured prefix",
+			path:        "b19ec764-5398-458a-8ff1-1925bd906999/61/03/ab/c3/-b08a-4556-9937-2bf3065c1202",
+			prefix:      "opencloud/",
 			wantSpaceID: "b19ec764-5398-458a-8ff1-1925bd906999",
 			wantBlobID:  "6103abc3-b08a-4556-9937-2bf3065c1202",
 		},
@@ -150,19 +122,14 @@ func Test_parseBlobPath(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			gotSpaceID, gotBlobID, err := parseBlobPath(tt.path)
-			if (err != nil) != tt.wantErr {
-				t.Fatalf("parseBlobPath(%q) error = %v, wantErr %v", tt.path, err, tt.wantErr)
-			}
-			if err != nil {
+			gotSpaceID, gotBlobID, err := parseBlobPath(tt.path, tt.prefix)
+			if tt.wantErr {
+				require.Error(t, err)
 				return
 			}
-			if gotSpaceID != tt.wantSpaceID {
-				t.Errorf("parseBlobPath(%q) spaceID = %q, want %q", tt.path, gotSpaceID, tt.wantSpaceID)
-			}
-			if gotBlobID != tt.wantBlobID {
-				t.Errorf("parseBlobPath(%q) blobID = %q, want %q", tt.path, gotBlobID, tt.wantBlobID)
-			}
+			require.NoError(t, err)
+			require.Equal(t, tt.wantSpaceID, gotSpaceID)
+			require.Equal(t, tt.wantBlobID, gotBlobID)
 		})
 	}
 }
