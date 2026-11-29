@@ -85,6 +85,9 @@ func BlobstoreGet(cfg *config.Config) *cobra.Command {
 				return err
 			}
 			if cmd.Flags().Changed("path") {
+				if (cfg.Driver == "s3ng" || cfg.Driver == "decomposeds3") && cfg.Drivers.DecomposedS3.Prefix != "" {
+					path = strings.TrimPrefix(path, strings.TrimSuffix(cfg.Drivers.DecomposedS3.Prefix, "/")+"/")
+				}
 				spaceID, blobID, err = parseBlobPath(path)
 				if err != nil {
 					return err
@@ -164,6 +167,7 @@ func initBlobstore(cfg *config.Config) (node.Blobstore, error) {
 			cfg.Drivers.DecomposedS3.AccessKey,
 			cfg.Drivers.DecomposedS3.SecretKey,
 			s3bs.Options{
+				Prefix:                cfg.Drivers.DecomposedS3.Prefix,
 				DisableContentSha256:  cfg.Drivers.DecomposedS3.DisableContentSha256,
 				DisableMultipart:      cfg.Drivers.DecomposedS3.DisableMultipart,
 				SendContentMd5:        cfg.Drivers.DecomposedS3.SendContentMd5,
